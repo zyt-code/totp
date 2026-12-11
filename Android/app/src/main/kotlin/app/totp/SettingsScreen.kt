@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.Phonelink
 import androidx.compose.material.icons.outlined.TextFormat
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Card
@@ -89,7 +90,7 @@ fun SettingsScreen(model: HomeModel, onBack: () -> Unit) {
                 }
             }
             item {
-                SettingsGroup(title = "备份") {
+                SettingsGroup(title = "备份与同步") {
                     ActionRow(
                         icon = Icons.Outlined.FileUpload,
                         title = "导出备份",
@@ -100,8 +101,15 @@ fun SettingsScreen(model: HomeModel, onBack: () -> Unit) {
                     ActionRow(
                         icon = Icons.Outlined.FileDownload,
                         title = "导入备份",
-                        subtitle = "读取 JSON 备份，坏条目自动跳过",
+                        subtitle = "读取 JSON 备份，按密钥合并去重",
                         onClick = model.import,
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    ActionRow(
+                        icon = Icons.Outlined.Phonelink,
+                        title = "从电脑接收",
+                        subtitle = "扫描 Mac 配对二维码，临时局域网同步",
+                        onClick = model.receiveFromMac,
                     )
                 }
             }

@@ -16,16 +16,17 @@ openspec/ 双端规格根目录
 ### macOS
 - 常驻菜单栏，点击状态项弹出账户列表；单击复制验证码，支持自动清空剪贴板。
 - 支持手动录入、粘贴 `otpauth://` 及屏幕二维码识别。
-- 设置：剪贴板自动清理、验证码格式定制、数据导出备份。
+- 设置：剪贴板自动清理、验证码格式定制、数据导出备份；可「发送到手机」做临时局域网配对。
 
 ### Android
 - 完整支持 OTP 账户的导入、生成及管理。
 - 遵循 Material 3 设计规范，支持主流安卓设备。
+- 设置中可「从电脑接收」：扫描 Mac 配对二维码，同网单次同步。
 
 ### 通用
 - 支持 SHA-1 / SHA-256 / SHA-512，6 位或 8 位长度，自定义刷新周期。
-- 离线优先：无后端，Secret 安全存储（macOS Keychain / Android Keystore 加密）。
-- 备份为 JSON 文档（`format=totp-backup`、`version=2`），两端互相可导入。
+- 默认离线：无云后端；Secret 安全存储（macOS Keychain / Android Keystore 加密）。仅用户主动打开配对时临时使用局域网。
+- 备份为 JSON 文档（`format=totp-backup`、`version=2`），两端互相可导入；导入与配对均按密钥（secret）去重合并。
 
 ## 构建前置
 

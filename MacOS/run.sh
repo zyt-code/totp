@@ -63,6 +63,8 @@ cat <<'PLIST' > "$CONTENTS/Info.plist"
     <true/>
     <key>NSScreenCaptureUsageDescription</key>
     <string>用于扫描屏幕上的双重认证二维码</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>临时在局域网向 Android 发送加密的 TOTP 备份，传完即关闭。</string>
 </dict>
 </plist>
 PLIST

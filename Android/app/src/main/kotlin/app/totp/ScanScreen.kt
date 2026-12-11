@@ -62,12 +62,13 @@ import com.google.mlkit.vision.common.InputImage
 fun ScanScreen(
     message: String? = null,
     consumeMessage: () -> Unit = {},
-    onResult: (CaptureResult) -> Unit,
-    onPickImage: () -> Unit,
+    hint: String = "将二维码放入框内",
+    /** 返回 true 表示已接受并应停止继续扫。 */
+    onPayloads: (List<String>) -> Boolean,
+    onPickImage: (() -> Unit)? = null,
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
-    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scanner = remember { BarcodeScanning.getClient() }
     DisposableEffect(Unit) { onDispose { scanner.close() } }
@@ -116,12 +117,8 @@ fun ScanScreen(
                                             if (isProcessing) return@addOnSuccessListener
                                             val payloads = codes.mapNotNull { it.rawValue }
                                             // 无码帧保持安静，只有识别到内容才反馈。
-                                            if (payloads.isNotEmpty()) {
-                                                val result = acceptPayloads(payloads)
-                                                if (result is CaptureResult.Saved) {
-                                                    isProcessing = true
-                                                }
-                                                onResult(result)
+                                            if (payloads.isNotEmpty() && onPayloads(payloads)) {
+                                                isProcessing = true
                                             }
                                         }
                                         .addOnCompleteListener { image.close() }
@@ -166,7 +163,7 @@ fun ScanScreen(
         )
 
         Text(
-            "将二维码放入框内",
+            hint,
             color = Color.White.copy(alpha = 0.9f),
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp),
         )
@@ -189,8 +186,10 @@ fun ScanScreen(
                     tint = if (torchAvailable) Color.White else Color.White.copy(alpha = 0.4f),
                 )
             }
-            ToolbarButton(onClick = onPickImage, label = "相册选图", enabled = true) {
-                Icon(Icons.Outlined.PhotoLibrary, contentDescription = "从相册选择二维码", tint = Color.White)
+            if (onPickImage != null) {
+                ToolbarButton(onClick = onPickImage, label = "相册选图", enabled = true) {
+                    Icon(Icons.Outlined.PhotoLibrary, contentDescription = "从相册选择二维码", tint = Color.White)
+                }
             }
         }
     }

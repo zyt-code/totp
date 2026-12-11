@@ -70,6 +70,24 @@ pub struct BackupImport {
     pub skipped: i32,
 }
 
+/// 按 secret 合并结果：宿主负责把 `to_add` 分配 id 写入，并应用 `to_update`。
+#[derive(uniffi::Record, Clone)]
+pub struct MergeResult {
+    pub to_add: Vec<ParsedAccount>,
+    pub to_update: Vec<AccountParams>,
+    pub added: i32,
+    pub updated: i32,
+    pub unchanged: i32,
+}
+
+/// 配对会话 AEAD 信封（盐、nonce、密文）。
+#[derive(uniffi::Record, Clone, Debug, PartialEq, Eq)]
+pub struct PairingEnvelope {
+    pub salt: Vec<u8>,
+    pub nonce: Vec<u8>,
+    pub ciphertext: Vec<u8>,
+}
+
 /// 密钥不得进入文本：`Secret material stays out of text` 要求这些类型的文本形式不含密钥。
 macro_rules! redacted_debug {
     ($ty:ty, $($field:ident),*) => {
@@ -96,6 +114,18 @@ impl fmt::Debug for BackupImport {
     }
 }
 
+impl fmt::Debug for MergeResult {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("MergeResult")
+            .field("to_add", &self.to_add)
+            .field("to_update", &self.to_update)
+            .field("added", &self.added)
+            .field("updated", &self.updated)
+            .field("unchanged", &self.unchanged)
+            .finish()
+    }
+}
+
 #[derive(uniffi::Error, thiserror::Error, Debug, PartialEq, Eq)]
 pub enum CoreError {
     #[error("invalid secret")]
@@ -106,6 +136,10 @@ pub enum CoreError {
     UnsupportedParam(String),
     #[error("{0}")]
     BackupFormat(String),
+    #[error("pairing authentication failed")]
+    PairingAuth,
+    #[error("invalid pairing envelope")]
+    PairingEnvelope,
 }
 
 #[cfg(test)]

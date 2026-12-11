@@ -4,7 +4,8 @@
 
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <!-- 仅「从电脑接收」临时局域网拉取加密备份使用；无后台同步。 -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
     <!-- 相册选图不依赖相机，所以相机不是必需硬件。 -->
@@ -17,6 +18,7 @@
         android:icon="@drawable/ic_launcher"
         android:label="TOTP"
         android:supportsRtl="true"
+        android:usesCleartextTraffic="true"
         android:theme="@style/Theme.TOTP">
         <activity
             android:name=".MainActivity"

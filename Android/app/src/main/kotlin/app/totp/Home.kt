@@ -496,6 +496,7 @@ class HomeModel(
     val setAllowScreenshots: (Boolean) -> Unit,
     val export: () -> Unit,
     val import: () -> Unit,
+    val receiveFromMac: () -> Unit,
     val consumeMessage: () -> Unit,
     val report: (String) -> Unit,
 )

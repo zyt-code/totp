@@ -14,5 +14,8 @@
 	<true/>
 	<key>NSScreenCaptureUsageDescription</key>
 	<string>识别屏幕上的 TOTP 二维码并填入账户表单。</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>临时在局域网向 Android 发送加密的 TOTP 备份，传完即关闭。</string>
 </dict>
 </plist>
+

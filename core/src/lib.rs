@@ -8,10 +8,12 @@ uniffi::setup_scaffolding!();
 
 mod backup;
 mod base32;
+mod merge;
 mod model;
 mod naming;
 mod otp;
 mod otpauth;
+mod pairing;
 
 pub use model::*;
 
@@ -64,4 +66,44 @@ pub fn export_backup_json(accounts: Vec<AccountParams>) -> Result<String, CoreEr
 #[uniffi::export]
 pub fn import_backup_json(text: String) -> Result<BackupImport, CoreError> {
     backup::import(&text)
+}
+
+/// 按 secret 字节合并本地账户与导入账户。
+#[uniffi::export]
+pub fn merge_accounts(
+    local: Vec<AccountParams>,
+    incoming: Vec<ParsedAccount>,
+) -> MergeResult {
+    merge::merge_accounts(local, incoming)
+}
+
+/// 生成 6 位数字配对码。
+#[uniffi::export]
+pub fn generate_pairing_code() -> String {
+    pairing::generate_pairing_code()
+}
+
+/// 用配对码封装明文载荷。
+#[uniffi::export]
+pub fn seal_pairing_payload(code: String, plaintext: String) -> Result<PairingEnvelope, CoreError> {
+    pairing::seal(&code, plaintext.as_bytes())
+}
+
+/// 用配对码解开信封，返回 UTF-8 明文。
+#[uniffi::export]
+pub fn open_pairing_payload(code: String, envelope: PairingEnvelope) -> Result<String, CoreError> {
+    let bytes = pairing::open(&code, &envelope)?;
+    String::from_utf8(bytes).map_err(|_| CoreError::PairingAuth)
+}
+
+/// 信封 → 线上 JSON（salt/nonce/ciphertext 为标准 Base64）。
+#[uniffi::export]
+pub fn pairing_envelope_to_json(envelope: PairingEnvelope) -> Result<String, CoreError> {
+    pairing::envelope_to_json(&envelope)
+}
+
+/// 线上 JSON → 信封。
+#[uniffi::export]
+pub fn pairing_envelope_from_json(text: String) -> Result<PairingEnvelope, CoreError> {
+    pairing::envelope_from_json(&text)
 }

@@ -14,5 +14,5 @@ enum SettingKey {
 enum AppInfo {
     static let name = "TOTP"
     static let version = "2.0.1"
-    static let storageStatus = "本地 Keychain 加密存储 · 零网络权限"
+    static let storageStatus = "本地 Keychain 加密存储 · 默认离线 · 可临时局域网配对"
 }

@@ -6,15 +6,6 @@
 
 ## Requirements
 
-### Requirement: Offline manifest
-
-The packaged app MUST NOT declare the `INTERNET` permission. The only dangerous permission it declares MUST be `CAMERA`.
-
-#### Scenario: No network permission
-
-- **WHEN** the packaged manifest is inspected
-- **THEN** it does not contain the `INTERNET` permission and does contain `CAMERA`
-
 ### Requirement: Secure window
 
 Windows that show a verification code MUST set `FLAG_SECURE` unless the user turned on the screenshot preference. Changing that preference MUST add or clear the flag immediately, without restarting the app.
@@ -37,3 +28,17 @@ The app MUST use Material 3, enable dynamic color when the device provides it, a
 
 - **WHEN** the app launches on a device that supports dynamic color
 - **THEN** the UI uses Material 3 dynamic color and content is not hidden under the system bars
+
+### Requirement: Network manifest for pairing
+
+The packaged app MAY declare the `INTERNET` permission so the LAN pairing receive flow can connect to a Mac on the local network. The only dangerous permission it declares MUST be `CAMERA`. The app MUST NOT use the network except when the user has an active pairing receive flow (see `android/lan-pairing`).
+
+#### Scenario: Camera remains the only dangerous permission
+
+- **WHEN** the packaged manifest is inspected
+- **THEN** it contains `CAMERA` as a dangerous permission and does not add other dangerous permissions for pairing
+
+#### Scenario: Internet allowed for pairing
+
+- **WHEN** the packaged manifest is inspected
+- **THEN** it may contain the `INTERNET` permission required for LAN pairing

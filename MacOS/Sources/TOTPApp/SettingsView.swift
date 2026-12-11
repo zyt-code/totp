@@ -14,6 +14,8 @@ struct SettingsView: View {
     @State private var launchAtLogin = false
     @State private var loginError: String?
     @State private var importing = false
+    @State private var showLanSend = false
+    @StateObject private var lanHost = LanPairingHost()
 
     var body: some View {
         Form {
@@ -44,6 +46,7 @@ struct SettingsView: View {
                 Button("导出备份（JSON）", action: exportBackup)
                 Button(importing ? "正在导入..." : "导入备份（JSON）", action: importBackup)
                     .disabled(importing)
+                Button("发送到手机", action: startLanSend)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(AppInfo.name) v\(AppInfo.version)")
                     Text(AppInfo.storageStatus)
@@ -60,6 +63,13 @@ struct SettingsView: View {
             launchAtLogin = (status == .enabled || status == .requiresApproval)
             if status == .requiresApproval {
                 loginError = "已请求开启开机启动，请在 macOS 系统设置的「登录项」中批准。"
+            }
+        }
+        .sheet(isPresented: $showLanSend, onDismiss: {
+            lanHost.cancel()
+        }) {
+            LanSendView(host: lanHost) {
+                showLanSend = false
             }
         }
     }
@@ -86,6 +96,16 @@ struct SettingsView: View {
         }
     }
 
+    private func startLanSend() {
+        let accounts = currentAccounts()
+        guard !accounts.isEmpty else {
+            Self.presentAlert("没有可发送的账户", "先在菜单栏里添加账户。")
+            return
+        }
+        showLanSend = true
+        lanHost.start(accounts: accounts.map(\.params))
+    }
+
     private func importBackup() {
         guard !importing else { return }
         let panel = NSOpenPanel()
@@ -93,12 +113,12 @@ struct SettingsView: View {
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
-        panel.message = "选择要导入的 JSON 备份文件"
+        panel.message = "选择要导入的 JSON 备份文件（同密钥会合并更新）"
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
         importing = true
         Task.detached {
-            let parseResult: Result<BackupImport, Error>
+            let parseResult: Result<(BackupImport, MergeResult), Error>
             do {
                 let data = try Data(contentsOf: url)
                 guard let text = String(data: data, encoding: .utf8) else {
@@ -109,7 +129,9 @@ struct SettingsView: View {
                     return
                 }
                 let imported = try importBackupJson(text: text)
-                parseResult = .success(imported)
+                let local = await MainActor.run { currentAccounts().map(\.params) }
+                let merged = mergeAccounts(local: local, incoming: imported.accounts)
+                parseResult = .success((imported, merged))
             } catch {
                 parseResult = .failure(error)
             }
@@ -117,14 +139,13 @@ struct SettingsView: View {
             await MainActor.run {
                 defer { importing = false }
                 switch parseResult {
-                case .success(let imported):
+                case .success(let (imported, merged)):
                     do {
                         let metadataRepo = try JSONMetadataRepository.applicationSupport()
                         let secretStore = KeychainSecretStore()
-
-                        var savedCount = 0
                         var failedCount = 0
-                        for account in imported.accounts {
+
+                        for account in merged.toAdd {
                             do {
                                 let site = account.issuer.isEmpty ? account.accountName : account.issuer
                                 let user = account.issuer.isEmpty ? "" : account.accountName
@@ -138,19 +159,34 @@ struct SettingsView: View {
                                     metadata: metadataRepo,
                                     secrets: secretStore
                                 )
-                                savedCount += 1
                             } catch {
                                 failedCount += 1
                             }
                         }
-                        let formatSkipped = Int(imported.skipped)
-                        let alertMessage: String
-                        if failedCount > 0 {
-                            alertMessage = "成功导入 \(savedCount) 个账户，格式无效跳过 \(formatSkipped) 个，保存失败 \(failedCount) 个。"
-                        } else {
-                            alertMessage = "成功导入 \(savedCount) 个账户，跳过 \(formatSkipped) 个。"
+
+                        for account in merged.toUpdate {
+                            do {
+                                try applyMergedUpdate(account, metadata: metadataRepo)
+                            } catch {
+                                failedCount += 1
+                            }
                         }
-                        Self.presentAlert("导入完成", alertMessage)
+
+                        let formatSkipped = Int(imported.skipped)
+                        var parts = [
+                            "新增 \(merged.added) 个",
+                            "更新 \(merged.updated) 个",
+                        ]
+                        if merged.unchanged > 0 {
+                            parts.append("未变 \(merged.unchanged) 个")
+                        }
+                        if formatSkipped > 0 {
+                            parts.append("格式跳过 \(formatSkipped) 个")
+                        }
+                        if failedCount > 0 {
+                            parts.append("保存失败 \(failedCount) 个")
+                        }
+                        Self.presentAlert("导入完成", parts.joined(separator: "，") + "。")
                     } catch {
                         Self.presentAlert("导入失败", error.localizedDescription)
                     }
@@ -161,6 +197,20 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+    private func applyMergedUpdate(_ account: AccountParams, metadata: AccountMetadataRepository) throws {
+        let site = account.issuer.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !site.isEmpty else { throw AppError.blankSiteName }
+        let record = AccountMetadata(
+            id: account.id,
+            siteName: site,
+            username: account.accountName.trimmingCharacters(in: .whitespacesAndNewlines),
+            algorithm: account.algorithm,
+            digits: Int(account.digits),
+            period: Int(account.period)
+        )
+        try metadata.save(record)
     }
 
     private func exportBackup() {

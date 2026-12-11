@@ -14,6 +14,7 @@ import androidx.room.withTransaction
 import app.totp.core.ffi.AccountParams
 import app.totp.core.ffi.DisplayTitle
 import app.totp.core.ffi.HashAlgorithm
+import app.totp.core.ffi.MergeResult
 import app.totp.core.ffi.ParsedAccount
 import app.totp.core.ffi.displayTitle
 import com.google.crypto.tink.Aead
@@ -107,6 +108,26 @@ class AccountStore(context: Context, private val database: AccountDatabase) {
     suspend fun add(parsed: ParsedAccount) {
         val (siteName, username) = labels(parsed.issuer, parsed.accountName)
         save(UUID.randomUUID().toString(), siteName, username, parsed.secret, parsed.algorithm, parsed.digits, parsed.period)
+    }
+
+    /** 按 secret 合并结果写库：toAdd 新建，toUpdate 保留 id 更新元数据（密钥不变）。 */
+    suspend fun applyMerge(result: MergeResult) {
+        for (account in result.toAdd) {
+            add(account)
+        }
+        for (account in result.toUpdate) {
+            val (siteName, username) = labels(account.issuer, account.accountName)
+            val current = database.accounts().byId(account.id) ?: continue
+            database.accounts().save(
+                current.copy(
+                    siteName = siteName,
+                    username = username,
+                    algorithm = account.algorithm.name,
+                    digits = account.digits,
+                    period = account.period,
+                ),
+            )
+        }
     }
 
     suspend fun rename(id: String, name: String): Boolean {

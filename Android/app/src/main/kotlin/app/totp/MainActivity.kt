@@ -30,6 +30,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -48,6 +49,7 @@ import app.totp.core.ffi.CoreException
 import app.totp.core.ffi.exportBackupJson
 import app.totp.core.ffi.generateCode
 import app.totp.core.ffi.importBackupJson
+import app.totp.core.ffi.mergeAccounts
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -84,6 +86,7 @@ private object Routes {
     const val Home = "home"
     const val Scan = "scan"
     const val Settings = "settings"
+    const val Receive = "receive"
 }
 
 @Composable
@@ -166,18 +169,31 @@ private fun App(store: AccountStore, preferences: Preferences, reader: BarcodeRe
                 message = "解析备份失败: ${error.localizedMessage ?: "未知错误"}"
                 return@launch
             }
-            imported.accounts.forEach { store.add(it) }
+            val local = store.accounts().map { it.toAccount() }
+            val merged = mergeAccounts(local, imported.accounts)
+            store.applyMerge(merged)
             reload()
-            message = "保存 ${imported.accounts.size} 个，跳过 ${imported.skipped} 个"
+            val parts = mutableListOf("新增 ${merged.added} 个", "更新 ${merged.updated} 个")
+            if (merged.unchanged > 0) parts.add("未变 ${merged.unchanged} 个")
+            if (imported.skipped > 0) parts.add("跳过 ${imported.skipped} 个")
+            message = parts.joinToString("，")
         }
     }
+    var pendingCameraRoute by remember { mutableStateOf(Routes.Scan) }
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) navController.navigate(Routes.Scan) { launchSingleTop = true } else message = "没有相机权限，仍可从相册选择"
+        if (granted) {
+            navController.navigate(pendingCameraRoute) { launchSingleTop = true }
+        } else {
+            message = if (pendingCameraRoute == Routes.Receive) "没有相机权限，无法扫描配对码" else "没有相机权限，仍可从相册选择"
+        }
     }
-    fun openScan() {
+    fun openCameraRoute(route: String) {
+        pendingCameraRoute = route
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-        if (granted) navController.navigate(Routes.Scan) { launchSingleTop = true } else cameraPermission.launch(Manifest.permission.CAMERA)
+        if (granted) navController.navigate(route) { launchSingleTop = true } else cameraPermission.launch(Manifest.permission.CAMERA)
     }
+    fun openScan() = openCameraRoute(Routes.Scan)
+    fun openReceive() = openCameraRoute(Routes.Receive)
     fun pickImage() = gallery.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
 
     val model = HomeModel(
@@ -200,6 +216,7 @@ private fun App(store: AccountStore, preferences: Preferences, reader: BarcodeRe
         export = { confirmExport = true },
         // 备份文件的 MIME 因来源而异，别按类型过滤把它挡在文件选择器外。
         import = { importFile.launch(arrayOf("*/*")) },
+        receiveFromMac = ::openReceive,
         consumeMessage = { message = null },
         report = { message = it },
     )
@@ -223,8 +240,68 @@ private fun App(store: AccountStore, preferences: Preferences, reader: BarcodeRe
             ScanScreen(
                 message = message,
                 consumeMessage = { message = null },
-                onResult = ::save,
+                onPayloads = { payloads ->
+                    val result = acceptPayloads(payloads)
+                    when (result) {
+                        is CaptureResult.Saved -> {
+                            save(result)
+                            true
+                        }
+                        is CaptureResult.Rejected -> {
+                            message = result.reason
+                            false
+                        }
+                    }
+                },
                 onPickImage = ::pickImage,
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable(Routes.Receive) {
+            val activity = context as ComponentActivity
+            DisposableEffect(settings.allowScreenshots) {
+                // 扫电脑屏上的 QR 时临时允许截屏预览/相机取景；离开后按偏好恢复。
+                activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                onDispose {
+                    if (!settings.allowScreenshots) {
+                        activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    }
+                }
+            }
+            ScanScreen(
+                message = message,
+                consumeMessage = { message = null },
+                hint = "扫描电脑上的配对二维码",
+                onPayloads = { payloads ->
+                    when (val result = acceptPairingPayloads(payloads)) {
+                        is PairingScanResult.Ready -> {
+                            scope.launch {
+                                try {
+                                    val summary = receiveAndMerge(result.endpoint, store)
+                                    reload()
+                                    val parts = mutableListOf(
+                                        "新增 ${summary.added} 个",
+                                        "更新 ${summary.updated} 个",
+                                    )
+                                    if (summary.unchanged > 0) parts.add("未变 ${summary.unchanged} 个")
+                                    if (summary.skipped > 0) parts.add("跳过 ${summary.skipped} 个")
+                                    message = parts.joinToString("，")
+                                    navController.popBackStack()
+                                } catch (error: PairingReceiveException) {
+                                    message = error.message
+                                } catch (error: Exception) {
+                                    message = "接收失败: ${error.localizedMessage ?: "未知错误"}"
+                                }
+                            }
+                            true
+                        }
+                        is PairingScanResult.Rejected -> {
+                            message = result.reason
+                            false
+                        }
+                    }
+                },
+                onPickImage = null,
                 onBack = { navController.popBackStack() },
             )
         }
